@@ -148,3 +148,70 @@ exit
 `su -`는 로그인 셸로 전환하기 때문에 작업 디렉토리까지 그 계정의 홈(`/home/devuser`)으로 바뀐다.
 그래서 "내가 지금 누구로 무엇을 하고 있는지"를 프롬프트만 봐도 구분할 수 있다.
 전환하려면 대상 계정에 암호가 설정돼 있어야 해서 `sudo passwd`로 먼저 암호를 정했다.
+
+---
+
+## 3. 파일과 디렉토리의 rwx 대응표
+
+같은 글자 `r`, `w`, `x`라도 파일에 붙었을 때와 디렉토리에 붙었을 때 허용하는 동작이 다르다.
+아래 표는 실습에서 직접 확인한 결과만 적었다.
+
+| 대상 | `r`로 할 수 있던 것 | `w`로 할 수 있던 것 | `x`로 할 수 있던 것 | 숫자 표기 |
+|---|---|---|---|---|
+| 파일 | 내용을 읽는다 (`cat`) | 내용을 바꾸거나 덧붙인다 (`>>`) | 프로그램으로 실행한다 (`./run.sh`) | **444** (`-r--r--r--`) |
+| 디렉토리 | 안에 든 **이름** 목록을 읽는다 (`ls`) | 안에 파일을 만들거나 지운다 (`touch`, `rm`) | 안으로 들어가고(`cd`) 안쪽 파일에 접근한다 | **555** (`dr-xr-xr-x`) |
+
+- 파일 `444`는 소유자·그룹·기타 세 자리가 모두 `r--`이다. 읽기만 되고 쓰기와 실행은 아무도 못 한다.
+- 디렉토리 `555`는 세 자리가 모두 `r-x`다. 목록을 읽고 들어갈 수는 있지만 **안에 뭘 만들거나 지울 수는 없다**.
+
+### 파일 쪽 근거
+
+`444`로 만든 파일에 읽기·쓰기·실행을 차례로 시도했다.
+
+```
+ych@devbox:/srv/practice$ sudo -v
+[sudo] password for ych: 
+ych@devbox:/srv/practice$ rm -f probe-ych.txt
+ych@devbox:/srv/practice$ sudo rm -f shared/probe-dev.txt
+ych@devbox:/srv/practice$ echo "첫 줄" > rwtest.txt
+ych@devbox:/srv/practice$ chmod 444 rwtest.txt
+ych@devbox:/srv/practice$ ls -l rwtest.txt
+-r--r--r-- 1 ych ych 8 Dec 15 17:32 rwtest.txt
+ych@devbox:/srv/practice$ cat rwtest.txt
+첫 줄
+ych@devbox:/srv/practice$ echo "둘째 줄" >> rwtest.txt
+bash: rwtest.txt: Permission denied
+ych@devbox:/srv/practice$ echo $?
+1
+ych@devbox:/srv/practice$ ./rwtest.txt
+bash: ./rwtest.txt: Permission denied
+ych@devbox:/srv/practice$ echo $?
+126
+ych@devbox:/srv/practice$ chmod 644 rwtest.txt
+ych@devbox:/srv/practice$ echo "둘째 줄" >> rwtest.txt
+ych@devbox:/srv/practice$ cat rwtest.txt
+첫 줄
+둘째 줄
+ych@devbox:/srv/practice$ rm -f rwtest.txt
+ych@devbox:/srv/practice$ ls -l
+total 16
+drwxr-xr-x 2 ych     ych     4096 Dec 15 17:30 locked
+-rwxr--r-- 1 ych     ych       19 Dec 15 17:30 run.sh
+-r--r--r-- 1 ych     ych       14 Dec 15 17:30 secret.txt
+drwxrws--- 2 devuser devteam 4096 Dec 15 17:32 shared
+ych@devbox:/srv/practice$ exit
+exit
+```
+
+- `cat`은 됐다 → `r`이 있으니 내용은 읽힌다.
+- `>>`는 `bash: rwtest.txt: Permission denied`로 막혔다 → `w`가 없으니 내용을 못 바꾼다.
+- `./rwtest.txt`는 `Permission denied`에 종료 코드 `126`이었다 → `x`가 없으니 실행이 안 된다.
+- `chmod 644`로 `w`를 붙이자마자 `>>`가 통과했고 줄이 하나 늘었다.
+
+### 디렉토리 쪽 근거
+
+- `w`: `dr-xr-xr-x`(555)로 만든 `/srv/practice` 안의 파일을 지우려 하자 `rm: cannot remove ...: Permission denied`가 났다 (4절).
+- `r`과 `x`의 차이: `drw-r--r--`(644)로 만든 `locked/`는 `ls locked`로 **이름은 보였지만**,
+  `cd locked`는 막혔고 `ls -l locked`는 상세 정보를 못 읽어 `-????????? ? ? ?`로 나왔다
+  (`docs/failure-recovery.md`의 진입 거부 항목).
+  즉 이름 목록은 `r`이, 안쪽 파일의 정보에 닿는 것은 `x`가 결정한다.
