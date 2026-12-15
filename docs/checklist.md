@@ -28,9 +28,9 @@ $ docker run -d --name codyssey-linux --init --hostname devbox \
 `systemctl`은 컨테이너에서 동작하지 않지만 이번 미션에는 쓸 일이 없었다.
 
 ```
-# apt-get install -y sudo procps util-linux less
+# apt-get update -qq
+# apt-get install -y -qq sudo procps util-linux less
 # useradd -m -s /bin/bash -G sudo ych
-# passwd ych
 ```
 
 컨테이너를 만들 때 `--init`을 붙인 이유는 아래 「알게 된 것」에 적었다.
@@ -584,7 +584,11 @@ PID 1이 된 프로세스가 끝난 자식을 거둬들이는 일(reaping)을 �
 $ docker exec codyssey-linux ps -eo pid,comm --no-headers
       1 docker-init
       7 tail
+    882 ps
 ```
+
+마지막 줄의 `ps`는 목록을 뽑으려고 방금 실행한 명령 자신이다.
+PID 1이 `docker-init`으로 바뀐 뒤로는 백그라운드 프로세스를 정리해도 `<defunct>`가 남지 않는다.
 
 **`su -`는 환경 변수까지 그 계정 기준으로 초기화한다.**
 `su - devuser`로 전환하면 작업 디렉토리가 `/home/devuser`로 바뀔 뿐 아니라

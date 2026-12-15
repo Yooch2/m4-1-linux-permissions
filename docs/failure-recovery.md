@@ -27,7 +27,6 @@
 일부러 그룹과 기타 자리에는 읽기 권한을 남겨 뒀다.
 
 ```
-```
 ych@devbox:/srv/practice$ sudo -v
 [sudo] password for ych: 
 ych@devbox:/srv/practice$ id

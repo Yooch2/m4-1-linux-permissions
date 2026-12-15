@@ -32,9 +32,9 @@
 두 디렉토리의 권한은 이렇다.
 
 ```
-$ ls -ld /srv/practice /srv/practice/shared
-drwxr-xr-x 3 ych     ych     4096 ... /srv/practice
-drwxrws--- 2 devuser devteam 4096 ... /srv/practice/shared
+ych@devbox:/srv/practice$ ls -ld /srv/practice /srv/practice/shared
+drwxr-xr-x 4 ych     ych     4096 Dec 15 17:32 /srv/practice
+drwxrws--- 2 devuser devteam 4096 Dec 15 17:32 /srv/practice/shared
 ```
 
 | 디렉토리 | 소유자 자리 | 그룹 자리 | 기타 자리 |

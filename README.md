@@ -10,8 +10,8 @@
 
 | 파일 | 내용 | 분량 |
 |---|---|---|
-| [`docs/checklist.md`](docs/checklist.md) | 산출물 1 — 계정과 권한 점검 체크리스트 | 599줄 |
-| [`docs/failure-recovery.md`](docs/failure-recovery.md) | 산출물 2 — 권한 거부 3종의 재현과 복구 | 384줄 |
+| [`docs/checklist.md`](docs/checklist.md) | 산출물 1 — 계정과 권한 점검 체크리스트 | 603줄 |
+| [`docs/failure-recovery.md`](docs/failure-recovery.md) | 산출물 2 — 권한 거부 3종의 재현과 복구 | 383줄 |
 | [`docs/bonus.md`](docs/bonus.md) | 보너스 — 계정별 접근 범위 비교표 | 140줄 |
 
 ## 미션 요구사항 ↔ 문서 위치
@@ -138,14 +138,14 @@ $ docker run -d --name codyssey-linux --init --hostname devbox \
 ### 실습 디렉토리 최종 상태
 
 ```
-$ ls -l /srv/practice
+ych@devbox:/srv/practice$ ls -l /srv/practice
 total 16
 drwxr-xr-x 2 ych     ych     4096 Dec 15 17:30 locked
 -rwxr--r-- 1 ych     ych       19 Dec 15 17:30 run.sh
 -r--r--r-- 1 ych     ych       14 Dec 15 17:30 secret.txt
 drwxrws--- 2 devuser devteam 4096 Dec 15 17:32 shared
-$ ls -ld /srv/practice
-drwxr-xr-x 3 ych ych 4096 Dec 15 17:30 /srv/practice
+ych@devbox:/srv/practice$ ls -ld /srv/practice
+drwxr-xr-x 4 ych ych 4096 Dec 15 17:32 /srv/practice
 ```
 
 거부 실험에 쓴 파일들은 전부 복구된 상태다.
