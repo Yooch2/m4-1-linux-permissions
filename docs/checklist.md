@@ -45,3 +45,106 @@ $ docker run -d --name codyssey-linux --init --hostname devbox \
 5. [공유 디렉토리 그룹 경계](#5-공유-디렉토리-그룹-경계)
 6. [프로세스 실행 계정 확인](#6-프로세스-실행-계정-확인)
 7. [알게 된 것](#7-알게-된-것)
+
+---
+
+## 1. 점검 체크리스트 한 장
+
+(요구사항 6 — 아래 2~6절의 근거 출력을 요약한 표다. 각 항목의 전체 출력은 해당 절에 있다.)
+
+| 항목 | 확인 명령어 | 결과 |
+|---|---|---|
+| (채워 넣는 중) | | |
+
+---
+
+## 2. 계정과 그룹 만들기
+
+요구사항대로 그룹은 `devteam` 하나, 계정은 그룹 안의 `devuser`와 그룹 밖의 `guestuser`로 만들었다.
+`/srv`는 `root` 소유라서 실습 디렉토리는 `sudo mkdir`로 만든 뒤 `sudo chown`으로 소유자를 내 계정으로 바꿨다.
+
+```
+To run a command as administrator (user "root"), use "sudo <command>".
+See "man sudo_root" for details.
+
+ych@devbox:~$ sudo -v
+[sudo] password for ych: 
+ych@devbox:~$ sudo mkdir -p /srv/practice
+ych@devbox:~$ sudo chown ych:ych /srv/practice
+ych@devbox:~$ ls -ld /srv /srv/practice
+drwxr-xr-x 1 root root 4096 Dec 15 17:27 /srv
+drwxr-xr-x 2 ych  ych  4096 Dec 15 17:27 /srv/practice
+ych@devbox:~$ sudo groupadd devteam
+ych@devbox:~$ sudo useradd -m -s /bin/bash -G devteam devuser
+ych@devbox:~$ sudo useradd -m -s /bin/bash guestuser
+ych@devbox:~$ sudo passwd devuser
+New password: 
+Retype new password: 
+passwd: password updated successfully
+ych@devbox:~$ sudo passwd guestuser
+New password: 
+Retype new password: 
+passwd: password updated successfully
+ych@devbox:~$ id devuser
+uid=1001(devuser) gid=1002(devuser) groups=1002(devuser),1001(devteam)
+ych@devbox:~$ id guestuser
+uid=1002(guestuser) gid=1003(guestuser) groups=1003(guestuser)
+ych@devbox:~$ getent group devteam
+devteam:x:1001:devuser
+ych@devbox:~$ exit
+exit
+```
+
+맨 위 두 줄은 이 계정에서 `sudo`를 처음 써서 나온 안내문이다.
+암호를 한 번 입력하면 같은 터미널에서는 일정 시간 다시 묻지 않기 때문에,
+이후 `sudo` 명령에는 암호 프롬프트가 보이지 않는다.
+
+`id` 출력을 읽는 방법:
+
+- `gid=1002(devuser)` — 계정을 만들 때 자동으로 생긴 같은 이름의 **기본 그룹**이다.
+- `groups=1002(devuser),1001(devteam)` — 여기에 팀 그룹 `devteam`이 **추가 그룹**으로 들어가 있다.
+- `guestuser`에는 `devteam`이 없다. `getent group devteam`의 마지막 칸에도 `devuser`만 있다.
+
+| 계정 | uid | 기본 그룹 | 추가 그룹 | devteam 소속 |
+|---|---|---|---|---|
+| `ych` (내 계정) | 1000 | `ych` | `sudo` | 아니오 |
+| `devuser` | 1001 | `devuser` | `devteam` | 예 |
+| `guestuser` | 1002 | `guestuser` | 없음 | 아니오 |
+
+### 지금 명령을 실행하는 주체 확인하기
+
+`su - <계정>`으로 전환하면 프롬프트 앞부분이 바뀌고 `whoami` 결과도 따라 바뀐다.
+`exit`로 빠져나오면 원래 계정으로 돌아온다.
+
+```
+ych@devbox:/srv/practice$ whoami
+ych
+ych@devbox:/srv/practice$ su - devuser
+Password: 
+devuser@devbox:~$ whoami
+devuser
+devuser@devbox:~$ id
+uid=1001(devuser) gid=1002(devuser) groups=1002(devuser),1001(devteam)
+devuser@devbox:~$ pwd
+/home/devuser
+devuser@devbox:~$ exit
+logout
+ych@devbox:/srv/practice$ whoami
+ych
+ych@devbox:/srv/practice$ su - guestuser
+Password: 
+guestuser@devbox:~$ whoami
+guestuser
+guestuser@devbox:~$ id
+uid=1002(guestuser) gid=1003(guestuser) groups=1003(guestuser)
+guestuser@devbox:~$ exit
+logout
+ych@devbox:/srv/practice$ whoami
+ych
+ych@devbox:/srv/practice$ exit
+exit
+```
+
+`su -`는 로그인 셸로 전환하기 때문에 작업 디렉토리까지 그 계정의 홈(`/home/devuser`)으로 바뀐다.
+그래서 "내가 지금 누구로 무엇을 하고 있는지"를 프롬프트만 봐도 구분할 수 있다.
+전환하려면 대상 계정에 암호가 설정돼 있어야 해서 `sudo passwd`로 먼저 암호를 정했다.
