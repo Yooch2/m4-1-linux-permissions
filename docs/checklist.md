@@ -318,3 +318,131 @@ $ echo $?
 그래서 두 시도를 `root`로 했다면 둘 다 삭제에 성공해서 **차이가 사라지고 실험 자체가 성립하지 않는다**.
 요구사항이 "두 시도는 모두 일반 계정으로 수행한다"고 못 박은 이유가 이것이라고 이해했다.
 실험을 마치고 `chmod 755`로 디렉토리 쓰기 권한을 되돌린 뒤 남은 파일을 지웠다.
+
+---
+
+## 5. 공유 디렉토리 그룹 경계
+
+`/srv/practice/shared`를 **`devteam` 그룹 구성원만** 읽고 쓸 수 있게 설정했다.
+
+```
+$ sudo chown devuser:devteam shared
+$ sudo chmod 2770 shared
+$ ls -ld shared
+drwxrws--- 2 devuser devteam 4096 Dec 15 17:29 shared
+```
+
+권한 `2770`을 세 자리로 끊어 읽으면 이렇다.
+
+| 자리 | 값 | 대상 | 할 수 있는 것 |
+|---|---|---|---|
+| 소유자 | `rwx` (7) | `devuser` | 목록 읽기, 파일 만들기, 진입 전부 |
+| 그룹 | `rws` (7 + setgid) | `devteam` 구성원 | 소유자와 동일 |
+| 기타 | `---` (0) | 그 외 **모든 계정** | 아무것도 못 한다 |
+
+앞의 `2`는 setgid다. 이게 붙어 있으면 그 디렉토리 안에 새로 만든 파일의 그룹이
+만든 사람의 기본 그룹이 아니라 **디렉토리의 그룹(`devteam`)**으로 정해진다.
+아래 출력에서 `devuser`가 만든 `memo.txt`의 그룹이 `devuser`가 아니라 `devteam`인 것이 그 효과다.
+공유 디렉토리에서는 이게 없으면 팀원이 만든 파일마다 그룹이 제각각이 돼서 서로 못 읽는 일이 생긴다.
+
+### 그룹 안 계정(`devuser`)으로 접근
+
+```
+ych@devbox:/srv/practice$ sudo -v
+[sudo] password for ych: 
+ych@devbox:/srv/practice$ sudo mkdir shared
+ych@devbox:/srv/practice$ sudo chown devuser:devteam shared
+ych@devbox:/srv/practice$ sudo chmod 2770 shared
+ych@devbox:/srv/practice$ ls -ld shared
+drwxrws--- 2 devuser devteam 4096 Dec 15 17:29 shared
+ych@devbox:/srv/practice$ stat -c "%n %a %U %G" shared
+shared 2770 devuser devteam
+ych@devbox:/srv/practice$ su - devuser
+Password: 
+devuser@devbox:~$ id
+uid=1001(devuser) gid=1002(devuser) groups=1002(devuser),1001(devteam)
+devuser@devbox:~$ cd /srv/practice/shared
+devuser@devbox:/srv/practice/shared$ ls -la
+total 8
+drwxrws--- 2 devuser devteam 4096 Dec 15 17:29 .
+drwxr-xr-x 3 ych     ych     4096 Dec 15 17:29 ..
+devuser@devbox:/srv/practice/shared$ echo "team memo" > memo.txt
+devuser@devbox:/srv/practice/shared$ cat memo.txt
+team memo
+devuser@devbox:/srv/practice/shared$ ls -l
+total 4
+-rw-rw-r-- 1 devuser devteam 10 Dec 15 17:29 memo.txt
+devuser@devbox:/srv/practice/shared$ exit
+logout
+ych@devbox:/srv/practice$ whoami
+ych
+ych@devbox:/srv/practice$ exit
+exit
+```
+
+목록 읽기, 파일 만들기, 내용 읽기가 전부 됐다.
+
+### 그룹 밖 계정(`guestuser`)으로 접근
+
+```
+ych@devbox:/srv/practice$ su - guestuser
+Password: 
+guestuser@devbox:~$ id
+uid=1002(guestuser) gid=1003(guestuser) groups=1003(guestuser)
+guestuser@devbox:~$ ls -l /srv/practice/shared
+ls: cannot open directory '/srv/practice/shared': Permission denied
+guestuser@devbox:~$ echo $?
+2
+guestuser@devbox:~$ cat /srv/practice/shared/memo.txt
+cat: /srv/practice/shared/memo.txt: Permission denied
+guestuser@devbox:~$ echo $?
+1
+guestuser@devbox:~$ touch /srv/practice/shared/memo2.txt
+touch: cannot touch '/srv/practice/shared/memo2.txt': Permission denied
+guestuser@devbox:~$ echo $?
+1
+guestuser@devbox:~$ cd /srv/practice/shared
+-bash: cd: /srv/practice/shared: Permission denied
+guestuser@devbox:~$ echo $?
+1
+guestuser@devbox:~$ exit
+logout
+ych@devbox:/srv/practice$ id
+uid=1000(ych) gid=1000(ych) groups=1000(ych),27(sudo)
+ych@devbox:/srv/practice$ ls -l shared
+ls: cannot open directory 'shared': Permission denied
+ych@devbox:/srv/practice$ echo $?
+2
+ych@devbox:/srv/practice$ cat shared/memo.txt
+cat: shared/memo.txt: Permission denied
+ych@devbox:/srv/practice$ su - devuser
+Password: 
+devuser@devbox:~$ ls -l /srv/practice/shared
+total 4
+-rw-rw-r-- 1 devuser devteam 10 Dec 15 17:29 memo.txt
+devuser@devbox:~$ exit
+logout
+ych@devbox:/srv/practice$ exit
+exit
+```
+
+### 어느 자리가 거부를 만들었나
+
+`guestuser`는 이 디렉토리의 **소유자도 아니고(`devuser`가 아니다) `devteam` 구성원도 아니다**.
+그래서 권한 세 자리 중 **기타(other) 자리**가 적용되는데, 그 값이 `---`(0)이라서
+목록 읽기·파일 만들기·진입이 모두 `Permission denied`로 막혔다.
+거부를 만든 것은 소유자 자리나 그룹 자리가 아니라 **세 번째 자리인 기타 자리**다.
+
+같은 이유로 **내 계정 `ych`도 거부된다**. `ych`는 `sudo`를 쓸 수 있는 계정이지만
+`devteam`에 속하지 않으므로 여기서는 `guestuser`와 똑같이 기타 자리가 적용된다.
+`sudo`를 붙이지 않는 한 `ls`도 `cat`도 안 된다. 그래서 요구사항에서
+"공유 디렉토리 확인은 `devuser`로 전환한 뒤 수행"하라고 한 것이다.
+
+`guestuser`가 `touch`로 만들려던 `memo2.txt`가 정말 안 생겼는지는
+그룹 안 계정으로 목록을 다시 읽어 확인했다. `memo.txt` 하나뿐이다.
+
+```
+devuser@devbox:~$ ls -l /srv/practice/shared
+total 4
+-rw-rw-r-- 1 devuser devteam 10 Dec 15 17:29 memo.txt
+```
