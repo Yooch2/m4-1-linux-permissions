@@ -215,3 +215,106 @@ exit
   `cd locked`는 막혔고 `ls -l locked`는 상세 정보를 못 읽어 `-????????? ? ? ?`로 나왔다
   (`docs/failure-recovery.md`의 진입 거부 항목).
   즉 이름 목록은 `r`이, 안쪽 파일의 정보에 닿는 것은 `x`가 결정한다.
+
+---
+
+## 4. 읽기 전용 파일 삭제 실험
+
+권한 `444`짜리 파일 하나를 두고 **똑같은 삭제 명령을 두 번** 실행했다.
+두 번째 시도 전에 바꾼 것은 파일이 아니라 **파일이 들어 있는 디렉토리의 쓰기 권한**뿐이다.
+두 시도 모두 일반 계정 `ych`로 수행했다.
+
+| 시도 | 결과 |
+|---|---|
+| 실습 디렉토리에 읽기 전용 파일을 만들고 삭제해 본다 | 쓰기 권한이 없는 파일이라 `rm: remove write-protected regular empty file 'readonly.txt'?` 확인 물음이 떴다. `n`을 넣으면 파일이 그대로 남고, `y`를 넣으면 **삭제됐다**(`ls`에서 `No such file or directory`). |
+| 같은 이름의 읽기 전용 파일을 다시 만들고, 그 파일이 들어 있는 디렉토리의 쓰기 권한을 제거한 뒤 삭제해 본다 | `rm: cannot remove 'readonly.txt': Permission denied`, 종료 코드 `1`. **파일은 그대로 남았다** (`-r--r--r-- 1 ych ych 0 ... readonly.txt`). |
+
+전체 출력:
+
+```
+ych@devbox:/srv/practice$ sudo -v
+[sudo] password for ych: 
+ych@devbox:/srv/practice$ whoami
+ych
+ych@devbox:/srv/practice$ touch readonly.txt
+ych@devbox:/srv/practice$ chmod 444 readonly.txt
+ych@devbox:/srv/practice$ ls -l readonly.txt
+-r--r--r-- 1 ych ych 0 Dec 15 17:27 readonly.txt
+ych@devbox:/srv/practice$ ls -ld /srv/practice
+drwxr-xr-x 2 ych ych 4096 Dec 15 17:27 /srv/practice
+ych@devbox:/srv/practice$ rm readonly.txt
+rm: remove write-protected regular empty file 'readonly.txt'? n
+ych@devbox:/srv/practice$ ls -l readonly.txt
+-r--r--r-- 1 ych ych 0 Dec 15 17:27 readonly.txt
+ych@devbox:/srv/practice$ rm readonly.txt
+rm: remove write-protected regular empty file 'readonly.txt'? y
+ych@devbox:/srv/practice$ ls -l readonly.txt
+ls: cannot access 'readonly.txt': No such file or directory
+ych@devbox:/srv/practice$ touch readonly.txt
+ych@devbox:/srv/practice$ chmod 444 readonly.txt
+ych@devbox:/srv/practice$ ls -l readonly.txt
+-r--r--r-- 1 ych ych 0 Dec 15 17:28 readonly.txt
+ych@devbox:/srv/practice$ chmod 555 /srv/practice
+ych@devbox:/srv/practice$ ls -ld /srv/practice
+dr-xr-xr-x 2 ych ych 4096 Dec 15 17:28 /srv/practice
+ych@devbox:/srv/practice$ rm -f readonly.txt
+rm: cannot remove 'readonly.txt': Permission denied
+ych@devbox:/srv/practice$ echo $?
+1
+ych@devbox:/srv/practice$ ls -l readonly.txt
+-r--r--r-- 1 ych ych 0 Dec 15 17:28 readonly.txt
+ych@devbox:/srv/practice$ sudo touch rootcheck.txt
+ych@devbox:/srv/practice$ sudo chmod 444 rootcheck.txt
+ych@devbox:/srv/practice$ ls -l
+total 0
+-r--r--r-- 1 ych  ych  0 Dec 15 17:28 readonly.txt
+-r--r--r-- 1 root root 0 Dec 15 17:28 rootcheck.txt
+ych@devbox:/srv/practice$ sudo rm -f rootcheck.txt
+ych@devbox:/srv/practice$ echo $?
+0
+ych@devbox:/srv/practice$ ls -l
+total 0
+-r--r--r-- 1 ych ych 0 Dec 15 17:28 readonly.txt
+ych@devbox:/srv/practice$ chmod 755 /srv/practice
+ych@devbox:/srv/practice$ ls -ld /srv/practice
+drwxr-xr-x 2 ych ych 4096 Dec 15 17:28 /srv/practice
+ych@devbox:/srv/practice$ rm -f readonly.txt
+ych@devbox:/srv/practice$ echo $?
+0
+ych@devbox:/srv/practice$ ls -l
+total 0
+ych@devbox:/srv/practice$ exit
+exit
+```
+
+### 두 시도의 결과가 달랐던 이유
+
+파일을 지우는 일은 **파일 내용을 건드리는 작업이 아니라, 그 파일이 들어 있는 디렉토리에서
+이름 항목 하나를 빼는 작업**이다. 디렉토리는 "이름 → 파일"을 적어 둔 목록이고,
+삭제는 그 목록에서 한 줄을 지우는 것이다. 그래서 커널이 확인하는 것은
+**지우려는 파일의 권한이 아니라 그 파일이 들어 있는 디렉토리의 쓰기 권한(`w`)**이다.
+
+- 1차 시도에서 파일은 `444`로 쓰기 권한이 없었지만, 상위 디렉토리 `/srv/practice`는 `755`라 쓰기가 가능했다. 그래서 삭제됐다.
+- 2차 시도에서 파일 권한은 1차와 똑같은 `444`다. 바뀐 건 디렉토리를 `555`로 만들어 `w`를 뺀 것뿐인데 거부됐다.
+- 즉 **파일 삭제 가능 여부를 결정한 것은 파일 자체의 권한이 아니라 상위 디렉토리의 쓰기 권한**이다.
+
+1차에서 뜬 확인 물음은 권한 검사 결과가 아니다. `rm`이 "쓰기 권한이 없는 파일인데 정말 지울 거냐"고
+사용자에게 한 번 물어보는 것일 뿐이고, `y`를 넣으면 그대로 지워진다 (`rm -f`를 쓰면 묻지 않는다).
+**물어보는 것과 막는 것은 다르다**는 걸 1차와 2차를 비교하면서 확실히 알았다.
+
+### root로 하면 왜 실험이 안 되는지
+
+같은 상태(디렉토리 `555`)에서 `root` 권한으로는 삭제가 됐다. 위 출력의 `rootcheck.txt` 부분이다.
+
+```
+$ ls -ld /srv/practice
+dr-xr-xr-x 2 ych ych 4096 Dec 15 17:28 /srv/practice
+$ sudo rm -f rootcheck.txt
+$ echo $?
+0
+```
+
+`root`는 일반적인 권한 검사를 건너뛰기 때문에 디렉토리에 쓰기 권한이 없어도 지울 수 있다.
+그래서 두 시도를 `root`로 했다면 둘 다 삭제에 성공해서 **차이가 사라지고 실험 자체가 성립하지 않는다**.
+요구사항이 "두 시도는 모두 일반 계정으로 수행한다"고 못 박은 이유가 이것이라고 이해했다.
+실험을 마치고 `chmod 755`로 디렉토리 쓰기 권한을 되돌린 뒤 남은 파일을 지웠다.
