@@ -165,6 +165,16 @@ run.sh -rw-r--r--(644)
 | 파일이 아예 없음 | `bash: ./run.sh: No such file or directory` | 127 |
 
 `126`은 "파일은 찾았는데 실행할 수 없었다"는 뜻이라서, 이 숫자만 봐도 오타가 아니라 권한 문제임을 알 수 있다.
+없는 파일로 직접 확인해 봤다.
+
+```
+ych@devbox:/srv/practice$ ls -l nosuch.sh
+ls: cannot access 'nosuch.sh': No such file or directory
+ych@devbox:/srv/practice$ ./nosuch.sh
+bash: ./nosuch.sh: No such file or directory
+ych@devbox:/srv/practice$ echo $?
+127
+```
 
 ### 같은 원인인데 메시지가 전혀 다른 경우
 
