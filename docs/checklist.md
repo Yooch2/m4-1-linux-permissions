@@ -535,10 +535,30 @@ $ echo $?
 1
 ```
 
-거부된 뒤 `ps`로 다시 보면 PID 743은 그대로 살아 있다. `kill -9`로 신호를 바꿔도 결과는 같았다.
+거부된 뒤 `ps`로 다시 보면 PID 743은 그대로 살아 있다.
 신호를 보내려면 보내는 쪽과 받는 쪽의 **계정이 같거나 보내는 쪽이 `root`**여야 하기 때문이다.
-신호의 종류(세기)와는 상관이 없다. `sudo kill`로 바꾸자 종료 코드 `0`과 함께
-`[2]- Terminated` 가 찍히며 정리됐다.
+`sudo kill`로 바꾸자 종료 코드 `0`과 함께 `[2]- Terminated` 가 찍히며 정리됐다.
+
+신호의 종류를 바꾸면 되는지도 따로 확인했다. 아래는 `sleep`을 다시 띄워서 해본 것이라 PID가 다르다.
+
+```
+ych@devbox:/srv/practice$ ps -eo user:20,pid,comm | grep sleep
+root                     927 sleep
+ych@devbox:/srv/practice$ kill $(pgrep -u root -x sleep)
+bash: kill: (927) - Operation not permitted
+ych@devbox:/srv/practice$ echo $?
+1
+ych@devbox:/srv/practice$ kill -9 $(pgrep -u root -x sleep)
+bash: kill: (927) - Operation not permitted
+ych@devbox:/srv/practice$ echo $?
+1
+ych@devbox:/srv/practice$ ps -eo user:20,pid,comm | grep sleep
+root                     927 sleep
+```
+
+`kill -9`도 똑같이 거부됐고 프로세스는 살아 있다.
+`-9`는 "받는 쪽이 무시할 수 없는 신호"라는 뜻이지 권한을 뚫는 옵션이 아니다.
+애초에 신호를 **보낼 자격**이 없으면 종류와 상관없이 막힌다.
 
 ### 실행 계정을 확인해야 하는 이유와 sudo를 쓰는 범위
 
