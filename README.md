@@ -10,7 +10,7 @@
 
 | 파일 | 내용 | 분량 |
 |---|---|---|
-| [`docs/checklist.md`](docs/checklist.md) | 산출물 1 — 계정과 권한 점검 체크리스트 | 613줄 |
+| [`docs/checklist.md`](docs/checklist.md) | 산출물 1 — 계정과 권한 점검 체크리스트 | 633줄 |
 | [`docs/failure-recovery.md`](docs/failure-recovery.md) | 산출물 2 — 권한 거부 3종의 재현과 복구 | 393줄 |
 | [`docs/bonus.md`](docs/bonus.md) | 보너스 — 계정별 접근 범위 비교표 | 140줄 |
 
