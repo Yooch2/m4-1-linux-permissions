@@ -446,3 +446,91 @@ devuser@devbox:~$ ls -l /srv/practice/shared
 total 4
 -rw-rw-r-- 1 devuser devteam 10 Dec 15 17:29 memo.txt
 ```
+
+---
+
+## 6. 프로세스 실행 계정 확인
+
+프로세스는 **실행한 계정의 권한으로 동작한다**. 그래서 어떤 프로세스가 무엇을 읽고 쓸 수 있는지
+판단하려면 먼저 그게 누구로 떠 있는지를 봐야 한다.
+일정 시간 유지되는 `sleep 300`을 내 계정과 `sudo`로 하나씩 띄우고 나란히 확인했다.
+
+```
+ych@devbox:/srv/practice$ sudo -v
+[sudo] password for ych: 
+ych@devbox:/srv/practice$ whoami
+ych
+ych@devbox:/srv/practice$ sleep 300 &
+[1] 740
+ych@devbox:/srv/practice$ sudo sleep 300 &
+[2] 741
+ych@devbox:/srv/practice$ sudo -u guestuser sleep 300 &
+[3] 744
+ych@devbox:/srv/practice$ ps -eo user:20,pid,comm | grep sleep
+ych                      740 sleep
+root                     743 sleep
+guestuser                746 sleep
+ych@devbox:/srv/practice$ kill $(pgrep -u root -x sleep)
+bash: kill: (743) - Operation not permitted
+ych@devbox:/srv/practice$ echo $?
+1
+ych@devbox:/srv/practice$ ps -eo user:20,pid,comm | grep sleep
+ych                      740 sleep
+root                     743 sleep
+guestuser                746 sleep
+ych@devbox:/srv/practice$ sudo kill $(pgrep -u root -x sleep)
+ych@devbox:/srv/practice$ echo $?
+0
+[2]-  Terminated              sudo sleep 300
+ych@devbox:/srv/practice$ ps -eo user:20,pid,comm | grep sleep
+ych                      740 sleep
+guestuser                746 sleep
+ych@devbox:/srv/practice$ sudo pkill -u guestuser -x sleep
+[3]+  Terminated              sudo -u guestuser sleep 300
+ych@devbox:/srv/practice$ kill %1
+ych@devbox:/srv/practice$ ps -eo user:20,pid,comm | grep sleep
+[1]+  Terminated              sleep 300
+ych@devbox:/srv/practice$ exit
+exit
+```
+
+`ps -eo user:20,pid,comm`에서 `user:20`은 계정 이름 열의 너비를 20자로 늘린 것이다.
+기본값은 8자라서 `guestuser`(9자)가 `guestus+`처럼 잘린다. 잘린 이름으로는 계정을 구분할 수 없어서 넓혔다.
+
+| 띄운 방법 | `ps`에 찍힌 실행 계정 | 그 프로세스가 할 수 있는 일 |
+|---|---|---|
+| `sleep 300 &` | `ych` | 내 계정이 접근할 수 있는 범위까지만 |
+| `sudo sleep 300 &` | `root` | 권한 검사를 건너뛰므로 사실상 전부 |
+| `sudo -u guestuser sleep 300 &` | `guestuser` | `guestuser`의 범위까지만 |
+
+같은 `sleep`인데 `ps`의 계정 열이 다르다. `sudo`를 붙였다는 사실은 명령이 끝난 뒤에도
+**프로세스에 계속 남아 있다**는 뜻이다.
+
+### 일반 계정으로 root 프로세스를 kill 해 보기
+
+```
+$ kill $(pgrep -u root -x sleep)
+bash: kill: (743) - Operation not permitted
+$ echo $?
+1
+```
+
+거부된 뒤 `ps`로 다시 보면 PID 743은 그대로 살아 있다. `kill -9`로 신호를 바꿔도 결과는 같았다.
+신호를 보내려면 보내는 쪽과 받는 쪽의 **계정이 같거나 보내는 쪽이 `root`**여야 하기 때문이다.
+신호의 종류(세기)와는 상관이 없다. `sudo kill`로 바꾸자 종료 코드 `0`과 함께
+`[2]- Terminated` 가 찍히며 정리됐다.
+
+### 실행 계정을 확인해야 하는 이유와 sudo를 쓰는 범위
+
+서비스가 "파일을 못 읽는다"는 문제를 만나면 파일 권한만 봐서는 답이 안 나온다.
+그 서비스를 **어느 계정으로 띄웠는지**에 따라 권한 세 자리 중 어느 자리가 적용되는지가 달라지기 때문이다.
+그래서 `ps`로 실행 계정을 먼저 확인하고, 그 계정 기준으로 `ls -l`과 `id`를 맞춰 봐야 원인을 찾을 수 있다.
+
+`sudo`는 **관리자 권한이 꼭 필요한 작업에만** 썼다. 이번 실습에서는
+① `root` 소유인 `/srv` 아래에 디렉토리 만들기, ② 계정·그룹 생성과 암호 설정,
+③ 다른 계정 소유의 파일·프로세스 정리, ④ 다른 계정으로 바꿔 실행해 보기(`sudo -u`) 네 가지였다.
+
+나머지를 전부 `sudo`로 했다면 거부가 아예 발생하지 않아서 이번 미션의 실험이 성립하지 않는다.
+실제로 요구사항 2의 두 시도를 `root`로 했을 때 결과가 같아진 것이 그 예다.
+또 `sudo`로 띄운 프로세스는 작업이 끝날 때까지 `root` 권한을 그대로 유지하므로,
+오래 떠 있는 프로그램일수록 꼭 필요한 게 아니면 일반 계정으로 띄우는 편이 안전하다.
