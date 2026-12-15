@@ -54,7 +54,27 @@ $ docker run -d --name codyssey-linux --init --hostname devbox \
 
 | 항목 | 확인 명령어 | 결과 |
 |---|---|---|
-| (채워 넣는 중) | | |
+| 지금 명령을 실행하는 주체 | `whoami` / `id` | `ych` / `uid=1000(ych) gid=1000(ych) groups=1000(ych),27(sudo)` |
+| 실습 디렉토리 소유자 | `ls -ld /srv/practice` | `drwxr-xr-x 2 ych ych` — `root` 소유인 `/srv` 아래지만 소유자를 내 계정으로 바꿔 둠 |
+| 팀 그룹 생성 여부 | `getent group devteam` | `devteam:x:1001:devuser` — 구성원은 `devuser` 하나 |
+| 그룹 안 계정의 소속 | `id devuser` | `gid=1002(devuser) groups=1002(devuser),1001(devteam)` — 추가 그룹에 `devteam` 있음 |
+| 그룹 밖 계정의 소속 | `id guestuser` | `gid=1003(guestuser) groups=1003(guestuser)` — `devteam` 없음 |
+| 계정 전환이 됐는지 | `su - devuser` 뒤 `whoami` | `devuser` (프롬프트도 `devuser@devbox:~$`로 바뀜) |
+| 읽기 전용 파일의 권한 | `ls -l readonly.txt` | `-r--r--r-- 1 ych ych` (444) |
+| 디렉토리에 쓰기 권한이 있을 때 삭제 | `rm readonly.txt` | 확인 물음(`remove write-protected ...?`) 후 `y` → 삭제됨 |
+| 디렉토리에서 쓰기 권한을 뺐을 때 삭제 | `chmod 555 /srv/practice` 뒤 `rm -f readonly.txt` | `rm: cannot remove 'readonly.txt': Permission denied` (종료 코드 1), 파일 남음 |
+| `root`로 삭제했을 때 | `sudo rm -f rootcheck.txt` | 디렉토리에 쓰기 권한이 없어도 삭제됨 (종료 코드 0) |
+| 공유 디렉토리 권한·소유 | `ls -ld shared` | `drwxrws--- 2 devuser devteam` (2770, setgid) |
+| 그룹 안 계정의 쓰기 | `devuser`로 `echo "team memo" > memo.txt` | 생성됨. `-rw-rw-r-- 1 devuser devteam memo.txt` (그룹이 `devteam`으로 붙음) |
+| 그룹 밖 계정의 목록 읽기 | `guestuser`로 `ls -l /srv/practice/shared` | `ls: cannot open directory ...: Permission denied` (종료 코드 2) |
+| 그룹 밖 계정의 파일 만들기 | `guestuser`로 `touch .../shared/memo2.txt` | `touch: cannot touch ...: Permission denied` |
+| 그룹 밖 계정의 진입 | `guestuser`로 `cd /srv/practice/shared` | `-bash: cd: ...: Permission denied` |
+| 거부당한 파일이 실제로 안 생겼는지 | `devuser`로 `ls -l /srv/practice/shared` | `memo.txt` 하나뿐 (`memo2.txt` 없음) |
+| 셸 파일 실행 권한 | `ls -l run.sh` 뒤 `./run.sh` | `-rwxr-xr-x` → `ych` 출력, 종료 코드 `0` |
+| 실행 권한을 뺀 뒤 실행 | `chmod a-x run.sh` 뒤 `./run.sh` | `bash: ./run.sh: Permission denied`, 종료 코드 `126` |
+| 프로세스의 실행 계정 | `ps -eo user:20,pid,comm \| grep sleep` | `ych 740 sleep` / `root 743 sleep` / `guestuser 746 sleep` |
+| 일반 계정으로 `root` 프로세스 종료 | `kill 743` | `bash: kill: (743) - Operation not permitted`, 종료 코드 1, 프로세스 살아 있음 |
+| 거부 원인을 경로 단계별로 확인 | `namei -l /srv/practice/locked/inside.txt` | 각 단계 권한을 차례로 보여 줌 — `drw-r--r-- ych ych locked` 에서 막힌 것이 드러남 |
 
 ---
 
